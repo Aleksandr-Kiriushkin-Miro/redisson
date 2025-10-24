@@ -60,10 +60,18 @@ public class ReadLockTask extends LockTask {
                 continue;
             }
 
+            String keyPrefix = entry.getKeyPrefix(threadId);
+            String lockName = entry.getLockName(threadId);
+
+            if (keyPrefix == null || lockName == null) {
+                continue;
+            }
+
             keys.add(key);
             keysArgs.add(key);
-            keysArgs.add(entry.getKeyPrefix(threadId));
-            args.add(entry.getLockName(threadId));
+            keysArgs.add(keyPrefix);
+            args.add(lockName);
+
             name2lockName.put(key, threadId);
 
             if (keys.size() == chunkSize) {
@@ -79,31 +87,31 @@ public class ReadLockTask extends LockTask {
 
         CompletionStage<List<Object>> f = executor.syncedEval(firstName, LongCodec.INSTANCE,
                 new RedisCommand<>("EVAL", new ContainsDecoder<>(keys)),
-          "local result = {} " +
-                "local j = 1 " +
-                "for i = 1, #KEYS, 2 do " +
-                    "j = j + 1; " +
-                    "local counter = redis.call('hget', KEYS[i], ARGV[j]); " +
-                    "if (counter ~= false) then " +
+                "local result = {} " +
+                        "local j = 1 " +
+                        "for i = 1, #KEYS, 2 do " +
+                        "j = j + 1; " +
+                        "local counter = redis.call('hget', KEYS[i], ARGV[j]); " +
+                        "if (counter ~= false) then " +
                         "redis.call('pexpire', KEYS[i], ARGV[1]); " +
 
                         "if (redis.call('hlen', KEYS[i]) > 1) then " +
-                            "local keys = redis.call('hkeys', KEYS[i]); " +
-                            "for n, key in ipairs(keys) do " +
-                                "counter = tonumber(redis.call('hget', KEYS[i], key)); " +
-                                "if type(counter) == 'number' then " +
-                                    "for i=counter, 1, -1 do " +
-                                        "redis.call('pexpire', KEYS[i+1] .. ':' .. key .. ':rwlock_timeout:' .. i, ARGV[1]); " +
-                                    "end; " +
-                                "end; " +
-                            "end; " +
+                        "local keys = redis.call('hkeys', KEYS[i]); " +
+                        "for n, key in ipairs(keys) do " +
+                        "counter = tonumber(redis.call('hget', KEYS[i], key)); " +
+                        "if type(counter) == 'number' then " +
+                        "for c=counter, 1, -1 do " +
+                        "redis.call('pexpire', KEYS[i+1] .. ':' .. key .. ':rwlock_timeout:' .. c, ARGV[1]); " +
+                        "end; " +
+                        "end; " +
+                        "end; " +
                         "end; " +
                         "table.insert(result, 1); " +
-                    "else " +
+                        "else " +
                         "table.insert(result, 0); " +
-                    "end; " +
-                "end; " +
-                "return result;",
+                        "end; " +
+                        "end; " +
+                        "return result;",
                 keysArgs,
                 args.toArray());
 

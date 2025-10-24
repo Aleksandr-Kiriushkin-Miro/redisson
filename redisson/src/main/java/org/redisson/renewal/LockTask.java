@@ -59,8 +59,14 @@ public class LockTask extends RenewalTask {
                 continue;
             }
 
+            String lockName = entry.getLockName(threadId);
+            if (lockName == null) {
+                continue;
+            }
+
             keys.add(key);
-            args.add(entry.getLockName(threadId));
+            args.add(lockName);
+
             name2threadId.put(key, threadId);
 
             if (keys.size() == chunkSize) {
@@ -76,14 +82,14 @@ public class LockTask extends RenewalTask {
 
         CompletionStage<List<String>> f = executor.syncedEval(firstName, LongCodec.INSTANCE,
                 new RedisCommand<>("EVAL", new ContainsDecoder<>(keys)),
-                  "local result = {} " +
+                "local result = {} " +
                         "for i = 1, #KEYS, 1 do " +
-                            "if (redis.call('hexists', KEYS[i], ARGV[i + 1]) == 1) then " +
-                                "redis.call('pexpire', KEYS[i], ARGV[1]); " +
-                                "table.insert(result, 1); " +
-                            "else " +
-                                "table.insert(result, 0); " +
-                            "end; " +
+                        "if (redis.call('hexists', KEYS[i], ARGV[i + 1]) == 1) then " +
+                        "redis.call('pexpire', KEYS[i], ARGV[1]); " +
+                        "table.insert(result, 1); " +
+                        "else " +
+                        "table.insert(result, 0); " +
+                        "end; " +
                         "end; " +
                         "return result;",
                 new ArrayList<>(keys),
